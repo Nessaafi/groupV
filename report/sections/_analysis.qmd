@@ -739,3 +739,72 @@ The literature expects generative AI to affect well-paid, highly educated occupa
 
 For future graduates, the practical implication is that a degree does not protect from exposure to generative AI: many graduate occupations are among the most exposed.
 Whether this exposure turns into lower or higher wages cannot be seen yet with two waves after ChatGPT; following the next SHP waves is needed before drawing conclusions for career choices or training policies.
+### Do all methods agree?
+
+We asked the same question, whether occupational AI exposure carries information about wages of its own, with very different methods. @tbl-convergence lists these checks and summarises, for each one, what we would see if exposure mattered beyond the type of occupation, what we find, and whether the result confirms our main conclusion (*exposure has little explanatory power of its own, and what it has overlaps with the type of occupation*), qualifies it, or contradicts it. Each check has an explicit rule for each verdict, so that every check can contradict the conclusion.
+
+```{python}
+#| label: tbl-convergence
+#| tbl-cap: "Summary of all the checks: does exposure carry information about wages beyond the type of occupation? (tertiary-educated employees)"
+
+
+def verdict(confirms, contradicts):
+    # each check has two rules: one to confirm, one to contradict; in between, it qualifies
+    if confirms:
+        return "Confirms"
+    if contradicts:
+        return "Contradicts"
+    return "Qualifies"
+
+
+placebo_gap = gain_rf_real - gain_rf_placebo   # what real scores add beyond identifying the occupation
+
+conv = [
+    ("Prediction, one split", "Lower test RMSE with exposure, beyond fold variation",
+     f"OLS {delta_ols:+.4f}, forest {delta_rf:+.4f} (fold std {cv_std:.4f})",
+     verdict(best_gain <= cv_std, best_gain > 2 * cv_std)),
+    ("Placebo scores", "Real scores clearly better than shuffled scores",
+     f"forest gain {gain_rf_real:.4f} vs placebo {gain_rf_placebo:.4f}",
+     verdict(placebo_gap <= cv_std, placebo_gap > 2 * cv_std)),
+    ("Nested OLS, linear", "Exposure significant with the major group",
+     f"{coef_4:+.4f} (p = {p_4:.3f})",
+     verdict(p_4 >= 0.05, p_4 < 0.01)),
+    ("Overlap with the occupation", "Exposure largely independent of the occupation group",
+     f"major group explains {100 * r2_major:.0f}% of exposure, VIF {vif_4:.1f}",
+     verdict(r2_major > 0.5, r2_major < 0.2)),
+    ("Nested OLS, quintiles", "Quintiles jointly significant with the major group",
+     f"joint p = {p_q_major:.3f}, adj. R² {gain_q_major:+.4f}",
+     verdict(p_q_major >= 0.05, p_q_major < 0.05 and gain_q_major > 0.01)),
+    ("10 splits, OLS", "Gain beyond 2-digit groups",
+     f"{add_g:+.2f} points (G vs F)",
+     verdict(add_g < 1, add_g >= 2)),
+    ("10 splits, random forest", "Gain beyond 2-digit groups",
+     f"{add_g_rf:+.2f} points (G vs F)",
+     verdict(add_g_rf < 1, add_g_rf >= 2)),
+    ("Permutation importance", "Exposure among the most used variables",
+     f"rank {rank_exp_rf} (forest) and {rank_exp_ols} (OLS) of {n_vars_imp}",
+     verdict(min(rank_exp_rf, rank_exp_ols) > 3, min(rank_exp_rf, rank_exp_ols) == 1)),
+    ("Occupation premia (Appendix I)", "Exposure explains premia within major groups",
+     f"R² {r2_prem_major:.2f} -> {r2_prem_both:.2f}, p = {p_prem_both:.3f}",
+     verdict(p_prem_both >= 0.05, p_prem_both < 0.01)),
+    ("Heterogeneity", "Strong relations hidden in some groups",
+     f"significant differences: {', '.join(sig_dims) if sig_dims else 'none'}",
+     verdict(not sig_dims, len(sig_dims) >= 3)),
+    ("Within persons", "Association when the same person changes occupation",
+     f"{t_fe:+.1f}% (p = {p_t_fe:.3f}) vs {t_pooled:+.1f}% across persons",
+     verdict(t_fe < t_pooled, t_fe >= t_pooled and p_t_fe < 0.05)),
+    ("Robustness, 8 variants", "Exposure significant with the major group in most variants",
+     f"same sign in {n_same_sign}/{n_variants}, significant with major group in {n_sig_4}/{n_variants}",
+     verdict(n_sig_4 <= 1, n_sig_4 > n_variants / 2)),
+]
+conv_table = pd.DataFrame(conv, columns=["Method", "If exposure mattered on its own, we would see",
+                                         "What we find", "Verdict"]).set_index("Method")
+n_confirm = int((conv_table["Verdict"] == "Confirms").sum())
+n_qualify = int((conv_table["Verdict"] == "Qualifies").sum())
+n_contra = int((conv_table["Verdict"] == "Contradicts").sum())
+qualify_list = ", ".join(m.lower() for m in conv_table.index[conv_table["Verdict"] == "Qualifies"])
+contra_list = ", ".join(m.lower() for m in conv_table.index[conv_table["Verdict"] == "Contradicts"])
+conv_table
+```
+
+The rules are the following: for prediction, a gain counts as noise below one standard deviation across folds and contradicts our conclusion above two; for tests, p ≥ 0.05 confirms and p < 0.01 contradicts; for the 10 splits, a gain below 1 point confirms and a gain of 2 points or more contradicts. `{python} n_confirm` of the `{python} len(conv_table)` checks `{python} "confirms" if n_confirm == 1 else "confirm"` the main conclusion, `{python} n_qualify` `{python} "qualifies" if n_qualify == 1 else "qualify"` it and `{python} n_contra` `{python} "contradicts" if n_contra == 1 else "contradict"` it (@tbl-convergence). `{python} ("Checks that qualify it: " + qualify_list + ". ") if qualify_list else ""` `{python} ("The " + ("check that contradicts" if n_contra == 1 else "checks that contradict") + " it: " + contra_list + ". " + ("It shows" if n_contra == 1 else "They show") + " where exposure is not only a label for the occupation, which nuances our conclusion.") if contra_list else "No check contradicts it."` Because these methods rely on different assumptions (linear or not, individual or occupation level, across or within persons), their agreement is more convincing than any single model.
