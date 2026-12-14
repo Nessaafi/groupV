@@ -283,6 +283,68 @@ In this specification we do **not** control for the ISCO major group, because th
 
 For graduates aged 35 or more before ChatGPT (the reference group), an exposure score 0.1 higher is associated with an income about `{python} f"{pct_exp:+.1f}"`% higher, holding the other variables constant; this coefficient is `{python} significance(p_exp)` (p = `{python} f"{p_exp:.3f}"`). For young graduates (25-34), the interaction coefficient is `{python} f"{coef_young:+.4f}"` (p = `{python} f"{p_young:.3f}"`): the association is weaker for them, and this difference is `{python} significance(p_young)`. Their total slope is `{python} f"{ols_table.loc['exposure_10', 'Coefficient']:.4f}"` − `{python} f"{abs(coef_young):.4f}"` ≈ `{python} f"{ols_table.loc['exposure_10', 'Coefficient'] + coef_young:+.4f}"`, close to zero: among young graduates, working in a more exposed occupation is not associated with a higher income. After the release of ChatGPT (2023-2024), the interaction coefficient is `{python} f"{coef_post:+.4f}"` (p = `{python} f"{p_post:.3f}"`): we find no evidence that the association changed after ChatGPT. With only two waves after ChatGPT, this is a first indication rather than a conclusion. The coefficient of `young` alone is not shown, because it measures the gap between young and older graduates in an occupation with an exposure of 0, which does not exist.
 
+### Checking the OLS assumptions
+
+Before interpreting the coefficients, we check the assumptions of the linear model on the residuals of the wage equation (@tbl-ols): linearity (residuals centred on zero whatever the predicted value), constant variance, and normality. With a large sample, normality is not needed for the coefficients to be unbiased or for the tests to be valid, but strong departures (very heavy tails, groups of observations that are always badly predicted) would make the linear model a poor summary of the data.
+
+```{python}
+#| label: fig-ols-diagnostics
+#| fig-cap: "Residuals of the OLS wage equation (tertiary-educated employees). Left: residuals vs fitted values (grey points) and mean residual in 20 bins of fitted values (line). Middle: quantile-quantile plot against a normal distribution. Right: histogram of the residuals with the normal density of the same mean and standard deviation."
+import statsmodels.api as sm
+import statsmodels.stats.api as sms
+
+resid = ols.resid
+fitted = ols.fittedvalues
+
+fig, axes = plt.subplots(1, 3, figsize=(13, 4))
+
+# (1) residuals vs fitted values, with the mean residual by bin of fitted values
+axes[0].scatter(fitted, resid, s=2, alpha=0.15, color="grey")
+bins = pd.qcut(fitted, 20)
+binned = pd.DataFrame({"fitted": fitted, "resid": resid}).groupby(bins, observed=True).mean()
+axes[0].plot(binned["fitted"], binned["resid"], color="#0072B2", marker="o")
+axes[0].axhline(0, color="black", linewidth=1)
+axes[0].set_xlabel("Fitted log FTE income")
+axes[0].set_ylabel("Residual (log points)")
+
+# (2) QQ-plot
+sm.qqplot(resid, line="s", ax=axes[1], markersize=2, alpha=0.3)
+axes[1].set_title("")
+
+# (3) histogram of the residuals and normal density
+axes[2].hist(resid, bins=60, density=True, color="grey", alpha=0.6)
+grid_r = np.linspace(resid.min(), resid.max(), 200)
+axes[2].plot(grid_r, stats.norm.pdf(grid_r, resid.mean(), resid.std()), color="#0072B2")
+axes[2].set_xlabel("Residual (log points)")
+axes[2].set_ylabel("Density")
+
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: tbl-ols-tests
+#| tbl-cap: "Tests on the residuals of the OLS wage equation"
+bp_stat, bp_p, _, _ = sms.het_breuschpagan(resid, ols.model.exog)  # constant variance?
+jb_stat, jb_p, resid_skew, resid_kurt = sms.jarque_bera(resid)    # normality?
+z = (resid - resid.mean()) / resid.std()
+share_tails = (z.abs() > 3).mean() * 100          # share of large residuals
+share_tails_normal = 2 * stats.norm.sf(3) * 100   # expected share under normality (0.27%)
+tail_side = "low" if (z < -3).mean() > (z > 3).mean() else "high"   # which tail is heavier
+max_bin_resid = binned["resid"].abs().max()       # largest mean residual over the bins
+
+ols_tests = pd.DataFrame({
+    "Check": ["Breusch-Pagan test (constant variance)", "Jarque-Bera test (normality)",
+              "Skewness (0 if normal)", "Kurtosis (3 if normal)",
+              "Residuals beyond 3 standard deviations (%)", "Largest mean residual over 20 bins (log points)"],
+    "Value": [bp_stat, jb_stat, resid_skew, resid_kurt, share_tails, max_bin_resid],
+    "p-value": [bp_p, jb_p, np.nan, np.nan, np.nan, np.nan],
+}).set_index("Check")
+ols_tests.round(3)
+```
+
+The mean residual stays close to zero across the whole range of predicted incomes (at most `{python} f"{max_bin_resid:.3f}"` log points in absolute value, @fig-ols-diagnostics), so the linear specification with age squared does not leave a systematic pattern. The residuals are `{python} "left-skewed" if resid_skew < 0 else "right-skewed"` (skewness `{python} f"{resid_skew:.2f}"`) and have heavier tails than a normal distribution (kurtosis `{python} f"{resid_kurt:.1f}"`; `{python} f"{share_tails:.1f}"`% of residuals lie beyond three standard deviations, against `{python} f"{share_tails_normal:.2f}"`% under normality). The Jarque-Bera test therefore `{python} "rejects" if jb_p < 0.05 else "does not reject"` normality (p = `{python} f"{jb_p:.3g}"`), which is expected with `{python} f"{len(resid):,}"` observations: the QQ-plot shows that the departure comes from the tails, mostly from incomes much `{python} "lower" if tail_side == "low" else "higher"` than predicted, while the centre of the distribution is close to normal. The Breusch-Pagan test `{python} "rejects" if bp_p < 0.05 else "does not reject"` constant variance (p = `{python} f"{bp_p:.3g}"`). Neither result changes the coefficients; they confirm that the usual standard errors would be unreliable, which is why all our tests use standard errors clustered by occupation (or by person in [Appendix G](#sec-app-within)).
+
 ## Is the relation non-linear? (exposure quintiles)
 
 The EDA shows an inverted U for graduates aged 35-65: the median income rises from the least to the middle quintile of exposure, then falls in the most exposed one (@fig-young). These are raw medians, so the shape could simply reflect differences in age, education or sector between quintiles. We therefore replace the linear exposure term of the wage equation by **dummies for the five exposure quintiles** (`C(exposure_q)`, the same quintiles as in @fig-young, Q1 = reference), with the same controls, separately for graduates aged 35-65 and 25-34. Each coefficient is the income difference with the least exposed quintile for comparable graduates. Standard errors are again clustered by occupation.
