@@ -545,6 +545,90 @@ We read the OLS results first, for two reasons. The random forest settings were 
 
 Together with the placebo test and the nested OLS models, this confirms the answer to the second part of sub-question 2: exposure is a compact summary of the type of occupation, ordered in a way that correlates with wages, but it carries little information beyond standard occupational categories. The average test RMSE of model A is `{python} f"{mean_rmse_a['OLS']:.3f}"` for OLS, so even the best feature set reduces a typical prediction error of about `{python} f"{100 * mean_rmse_a['OLS']:.0f}"`% by only a few percent.
 
+## Why does exposure add so little? (overlap with the occupation)
+
+The previous sections show *that* exposure adds little once the type of occupation is known. Here we measure *why*. If most of the variation in exposure is already explained by the occupation group, the exposure score has little variation of its own left to explain wages. We regress exposure on the occupation groups and on the controls, and compute the variance inflation factor (VIF) of exposure in the nested model (4):
+
+$$
+\text{VIF} = \frac{1}{1 - R^2_{\text{exposure}}},
+$$
+
+where $R^2_{\text{exposure}}$ is the R² of the regression of exposure on all the other variables of the model. A VIF above 5 to 10 is usually read as a sign that the coefficient is hard to separate from the other variables.
+
+```{python}
+#| label: tbl-redundancy
+#| tbl-cap: "How much of the variation in AI exposure is explained by the occupation group and by the controls (tertiary-educated employees, R² of a regression of exposure on each set of variables)"
+red_df = ols_df.copy()
+red_df["isco2"] = red_df["isco_code"].str[:2]
+
+red_specs = {
+    "ISCO major group (1 digit)": "C(isco1)",
+    "ISCO 2-digit group": "C(isco2)",
+    "Controls (age, sex, activity rate, education, sector, region, year)": controls,
+    "Controls + major group (= other variables of model 4)": f"{controls} + C(isco1)",
+    "Controls + 2-digit group": f"{controls} + C(isco2)",
+}
+red_rows = []
+for name, rhs in red_specs.items():
+    r2 = smf.ols(f"exposure_10 ~ {rhs}", data=red_df).fit().rsquared
+    red_rows.append({"Explanatory variables": name, "R² (share of exposure explained)": r2,
+                     "Variation left to exposure (%)": 100 * (1 - r2), "VIF of exposure": 1 / (1 - r2)})
+red_table = pd.DataFrame(red_rows).set_index("Explanatory variables")
+
+r2_major = red_table.iloc[0, 0]
+r2_isco2 = red_table.iloc[1, 0]
+vif_4 = red_table.iloc[3, 2]
+vif_isco2 = red_table.iloc[4, 2]
+red_table.round(3)
+```
+
+The ISCO major group alone explains `{python} f"{100 * r2_major:.0f}"`% of the variation in exposure among graduates, and the 2-digit groups `{python} f"{100 * r2_isco2:.0f}"`% (@tbl-redundancy). In model (4), the VIF of exposure is `{python} f"{vif_4:.1f}"`, and `{python} f"{vif_isco2:.1f}"` once the 2-digit groups are used. `{python} "This is above the usual threshold of 5: exposure is largely a function of the occupation group, which explains why its coefficient becomes small and imprecise once the group is controlled for." if vif_4 > 5 else "This is below the usual threshold of 5, so multicollinearity alone does not explain why the coefficient becomes small: exposure keeps variation of its own within major groups, but this variation is not related to wages."`
+
+Two readings of exposure are possible. If the score mainly measures the **skill level** of the occupation, it should lose its link with wages once the occupation group is controlled for. If it measures something specific to generative AI, such as the share of **cognitive, text-based tasks**, it should keep a link with wages *within* occupation groups. The nested models (@tbl-nested) and the comparison with 2-digit groups (@tbl-nested-pred) `{python} "support the first reading: the coefficient of exposure is not significant once the major group is controlled for (p = " + f"{p_4:.3f}" + ")" if p_4 >= 0.05 else "do not fully support the first reading: the coefficient of exposure remains significant once the major group is controlled for (p = " + f"{p_4:.3f}" + ")"`. Since the relation is not linear (@tbl-quintiles), we also check that this conclusion does not come from imposing a straight line.
+
+```{python}
+#| label: tbl-nested-quintiles
+#| tbl-cap: "Nested OLS models with exposure quintiles instead of a linear term (tertiary-educated employees). Joint test: Wald test that the four quintile coefficients are all zero. Standard errors clustered by occupation."
+
+
+def joint_test(fit, prefix):
+    # Wald test that all coefficients whose name starts with `prefix` are zero
+    names = [p for p in fit.params.index if p.startswith(prefix)]
+    R = np.zeros((len(names), len(fit.params)))
+    for i, name in enumerate(names):
+        R[i, fit.params.index.get_loc(name)] = 1
+    return float(np.squeeze(fit.wald_test(R, scalar=True).pvalue))
+
+
+nq_formulas = {
+    "(1) Controls": f"log_income ~ {controls}",
+    "(1q) Controls + quintiles": f"log_income ~ {controls} + C(exposure_q)",
+    "(2) Controls + major group": f"log_income ~ {controls} + C(isco1)",
+    "(4q) Controls + major group + quintiles": f"log_income ~ {controls} + C(isco1) + C(exposure_q)",
+    "(5) Controls + 2-digit group": f"log_income ~ {controls} + C(isco2)",
+    "(6q) Controls + 2-digit group + quintiles": f"log_income ~ {controls} + C(isco2) + C(exposure_q)",
+}
+nq_rows = []
+for name, f in nq_formulas.items():
+    fit = smf.ols(f, data=red_df).fit(cov_type="cluster", cov_kwds={"groups": red_df["isco_code"]})
+    has_q = "exposure_q" in f
+    nq_rows.append({"Model": name, "Adjusted R²": fit.rsquared_adj,
+                    "Joint p-value of the quintiles": joint_test(fit, "C(exposure_q)") if has_q else np.nan})
+nq_table = pd.DataFrame(nq_rows).set_index("Model")
+
+p_q_alone = nq_table.loc["(1q) Controls + quintiles", "Joint p-value of the quintiles"]
+p_q_major = nq_table.loc["(4q) Controls + major group + quintiles", "Joint p-value of the quintiles"]
+p_q_isco2 = nq_table.loc["(6q) Controls + 2-digit group + quintiles", "Joint p-value of the quintiles"]
+gain_q_major = nq_table.loc["(4q) Controls + major group + quintiles", "Adjusted R²"] - nq_table.loc["(2) Controls + major group", "Adjusted R²"]
+gain_q_alone = nq_table.loc["(1q) Controls + quintiles", "Adjusted R²"] - nq_table.loc["(1) Controls", "Adjusted R²"]
+gain_major = nq_table.loc["(2) Controls + major group", "Adjusted R²"] - nq_table.loc["(1) Controls", "Adjusted R²"]
+nq_table.round(4)
+```
+
+Without occupation groups, the five quintiles of exposure raise the adjusted R² by `{python} f"{gain_q_alone:.4f}"` (joint p = `{python} f"{p_q_alone:.3f}"`), compared with `{python} f"{gain_major:.4f}"` for the nine major groups (@tbl-nested-quintiles). Once the major group is controlled for, the quintiles add `{python} f"{gain_q_major:.4f}"` to the adjusted R², and they are `{python} "jointly significant" if p_q_major < 0.05 else "not jointly significant"` (p = `{python} f"{p_q_major:.3f}"`); with the 2-digit groups, the joint p-value is `{python} f"{p_q_isco2:.3f}"`. `{python} "Allowing for a non-linear shape therefore does not change the conclusion: exposure carries little information about wages beyond the occupation group." if p_q_major >= 0.05 else "Once a non-linear shape is allowed, exposure keeps some information beyond the major group, even if the gain in explained variance is small; the conclusion of the linear models must therefore be nuanced."`
+
+[Appendix I](#sec-app-premia) asks the same question at the level of occupations rather than individuals, with a two-step model of occupation wage premia.
+
 ## Discussion
 
 ```{python}
