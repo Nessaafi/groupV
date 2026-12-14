@@ -65,6 +65,7 @@ X_train_base, X_test_base = X_train.drop(columns=exposure), X_test.drop(columns=
 ## Assumptions
 
 - **OLS** assumes a linear relation between the features and log income, errors with constant variance, and independent observations. The log transformation reduces the skewness of income and makes the relation closer to linear. Observations are not independent, because the same person appears in several waves; moreover, exposure only varies between occupations, so thousands of observations share the same value. In the OLS wage equation we therefore cluster the standard errors by occupation. Age enters with a squared term because wages usually rise and then flatten with age.
+- **Checking the assumptions.** We check these assumptions on the residuals of the wage equation (@fig-ols-diagnostics, @tbl-ols-tests). The residuals have heavier tails than a normal distribution and their variance is not constant, which is one more reason to use clustered standard errors.
 - **Random forest** makes no assumption on the shape of the relation, but it can overfit; this is why we tune its depth and leaf size with cross-validation.
 - **Person fixed effects** assume that the unobserved differences between persons that matter for wages are constant over time; they do not remove events that happen together with a change of occupation (promotion, new employer). Standard errors are clustered by person.
 - **Exposure** is measured at the occupation level, so it cannot capture differences between workers in the same occupation.
