@@ -80,6 +80,12 @@ X_train_base, X_test_base = X_train.drop(columns=exposure), X_test.drop(columns=
 - **Nested prediction models over 10 person-level splits** repeat the comparison with and without exposure on other test sets, and check whether exposure adds anything beyond finer (2-digit) occupational categories.
 - **The within-person comparison (person fixed effects, [Appendix G](#sec-app-within))** uses the panel structure of the SHP: it compares each graduate with themselves when they change occupation, which removes everything that is constant for a person (ability, background) and tests whether the link across occupations only reflects which workers sort into them.
 - **The OLS wage equation** gives the direction and size of the association and tests whether it differs for young graduates and after the release of ChatGPT.
+- **Overlap measures (R², VIF) and nested models with exposure quintiles** explain *why* exposure adds so little, and check that this does not come from imposing a linear relation.
+- **Exposure profiles (augmentation vs automation)** use the dispersion of task scores to answer sub-question 4.
+- **Occupation wage premia (two-step model, [Appendix I](#sec-app-premia))** ask the same question at the level of occupations instead of individuals.
+- **Permutation importance and partial dependence** show what the prediction models actually use, and the shape of the relation in the random forest.
+- **Subgroup slopes** check whether a weak average hides stronger relations in some groups of graduates.
+- **Eight robustness checks ([Appendix H](#sec-app-robustness))** re-estimate the main coefficients under other data choices, and a summary table (@tbl-convergence) compares the conclusions of all methods.
 
 ## Tuning the random forest
 
