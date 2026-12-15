@@ -355,6 +355,74 @@ plt.show()
 
 Out of the `{python} n_vars` variables, `{python} n_sig_income` have a statistically significant association with log income at the 5% level (@tbl-all-vars); the weakest one is `{python} weakest_var`. With several thousand observations, even very small differences become significant, so the size of the statistic and the shape of @fig-all-cat and @fig-all-num matter more than the p-value. We keep all variables in the baseline model, because a variable with a weak relation on its own can still matter once the others are held constant. The last two columns of @tbl-all-vars also show which variables are related to AI exposure: these are the variables that could confound the relation between exposure and wages, and they must therefore be controlled for in the models. Exposure and income by region and by sector are detailed in [Appendix E](#sec-app-region).
 
+### Augmentation vs automation profiles
+
+Sub-question 4 asks whether the relation between exposure and wages differs between occupations that are more likely to be **augmented** by generative AI and occupations that are more likely to be **automated**. The ILO index gives, for each occupation, the mean exposure of its tasks and the standard deviation of these task scores [@gmyrek2023]. When all the tasks of an occupation are highly exposed (high mean, low dispersion), AI could take over a large part of the job. When exposure is concentrated on some tasks only (high dispersion), AI is more likely to change part of the job while the other tasks remain. We therefore classify each occupation into three profiles: **low exposure** (mean exposure below the median of graduates), **automation-like** (mean above the median, dispersion below the median) and **augmentation-like** (mean above the median, dispersion above the median). The medians are computed on all observations of graduates, so that each profile contains enough observations; these thresholds are our own choice and are not an official ILO classification.
+
+```{python}
+#| label: fig-profiles
+#| fig-cap: "Mean exposure and dispersion of task exposure of the occupations held by tertiary-educated employees (occupations with at least 30 observations; point size = number of observations). Dashed lines: medians used to define the three profiles."
+# thresholds: medians over all observations of graduates
+mean_cut = tert["exposure_mean_2025"].median()
+sd_cut = tert["exposure_sd_2025"].median()
+
+
+def exposure_profile(mean, sd):
+    # three profiles: low exposure, or high exposure with low / high dispersion of task scores
+    if mean < mean_cut:
+        return "Low exposure"
+    return "Automation-like" if sd < sd_cut else "Augmentation-like"
+
+
+tert["profile"] = [exposure_profile(m, s) for m, s in zip(tert["exposure_mean_2025"], tert["exposure_sd_2025"])]
+profile_order = ["Low exposure", "Augmentation-like", "Automation-like"]
+
+# one point per occupation
+occ_prof = tert.groupby("isco_code").agg(
+    exposure=("exposure_mean_2025", "first"),
+    dispersion=("exposure_sd_2025", "first"),
+    profile=("profile", "first"),
+    n=("idpers", "size"),
+).reset_index()
+occ_prof = occ_prof[occ_prof["n"] >= 30]  # enough observations, as in @fig-occ-scatter
+
+plt.figure(figsize=(8, 5))
+sns.scatterplot(data=occ_prof, x="exposure", y="dispersion", hue="profile", hue_order=profile_order,
+                size="n", sizes=(20, 300), alpha=0.7)
+plt.axvline(mean_cut, color="grey", linestyle="--", linewidth=1)
+plt.axhline(sd_cut, color="grey", linestyle="--", linewidth=1)
+plt.xlabel("Mean exposure of the occupation's tasks (ILO 2025)")
+plt.ylabel("Dispersion of task exposure (standard deviation)")
+plt.legend(bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: tbl-profiles
+#| tbl-cap: "Tertiary-educated employees by exposure profile: size, exposure and income (shares and means weighted with wicss, medians unweighted)"
+prof_rows = []
+for name in profile_order:
+    d = tert[tert["profile"] == name]
+    prof_rows.append({
+        "Profile": name,
+        "Observations": len(d),
+        "Occupations": d["isco_code"].nunique(),
+        "Share of graduates (%)": round(100 * d["wicss"].sum() / tert["wicss"].sum(), 1),
+        "Mean exposure": round((d["exposure_mean_2025"] * d["wicss"]).sum() / d["wicss"].sum(), 3),
+        "Mean dispersion": round((d["exposure_sd_2025"] * d["wicss"]).sum() / d["wicss"].sum(), 3),
+        "Median FTE income (CHF)": round(d["income_fte"].median()),
+        "Most frequent major group": d["isco1_label"].mode().iloc[0],
+    })
+profile_table = pd.DataFrame(prof_rows).set_index("Profile")
+med_aug = profile_table.loc["Augmentation-like", "Median FTE income (CHF)"]
+med_aut = profile_table.loc["Automation-like", "Median FTE income (CHF)"]
+med_low = profile_table.loc["Low exposure", "Median FTE income (CHF)"]
+profile_table
+```
+
+Of all graduates, `{python} f"{profile_table.loc['Augmentation-like', 'Share of graduates (%)']:.0f}"`% work in augmentation-like occupations and `{python} f"{profile_table.loc['Automation-like', 'Share of graduates (%)']:.0f}"`% in automation-like occupations (@tbl-profiles). The median FTE income is CHF `{python} f"{med_aug:,.0f}"` in augmentation-like occupations, CHF `{python} f"{med_aut:,.0f}"` in automation-like occupations and CHF `{python} f"{med_low:,.0f}"` in occupations with low exposure. The most frequent major group is `{python} profile_table.loc['Augmentation-like', 'Most frequent major group']` in the augmentation-like profile and `{python} profile_table.loc['Automation-like', 'Most frequent major group']` in the automation-like profile (@fig-profiles). These are raw differences: the profiles also differ in skill level and sector, which is why sub-question 4 is tested with controls in the analysis.
+
 ## Statistical Tests
 
 We test two simple differences before modelling: (1) whether tertiary-educated employees work in more exposed occupations than other employees (Welch t-test), and (2) whether log income differs across the five exposure quintiles among graduates (one-way ANOVA). These tests are unweighted and treat repeated observations of the same person as independent, so the p-values are only indicative.
@@ -385,3 +453,4 @@ Both tests confirm the descriptive results (@tbl-tests). The difference in mean 
 - In official wage data, better-paid occupations are more exposed (@fig-ess-scatter), and wages increase more with age in exposed occupations, already before ChatGPT (@tbl-ess-age).
 - Among graduates in the SHP, we find `{python} occ_relation` relation between median income and exposure across occupations (Spearman ρ = `{python} f"{rho_occ:.2f}"`, @fig-occ-scatter).
 - Between the least and the most exposed quintile, the median income of graduates differs by CHF `{python} f"{gap_young:+,.0f}"` for those aged 25-34 and by CHF `{python} f"{gap_old:+,.0f}"` for those aged 35-65 (@fig-young). The relation is not monotonic: for graduates aged 35-65, the median income is highest in the middle quintile of exposure (CHF `{python} f"{med_q['35-65', 'Q3']:,.0f}"`), not in the most exposed one.
+- Highly exposed occupations differ in their exposure profile: `{python} f"{profile_table.loc['Augmentation-like', 'Share of graduates (%)']:.0f}"`% of graduates work in augmentation-like occupations and `{python} f"{profile_table.loc['Automation-like', 'Share of graduates (%)']:.0f}"`% in automation-like occupations, with median FTE incomes of CHF `{python} f"{med_aug:,.0f}"` and CHF `{python} f"{med_aut:,.0f}"` (@tbl-profiles). Sub-question 4 tests this difference with controls.
