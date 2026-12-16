@@ -80,6 +80,8 @@ execute:
 
 Appendices A to E compare the relation between AI exposure and wages across subgroups of tertiary-educated employees. They use the same data and the same tools as the EDA. For each group we report the number of observations, the weighted mean exposure, the median FTE income, the Spearman correlation between exposure and log income, and the difference in median income between the most and the least exposed quintile (quintiles defined on all graduates, as in @fig-young). These are descriptive comparisons: groups also differ in age, sector and occupation. Appendix F describes the starting salaries of graduates with official data, and Appendix G gives a within-person robustness check, which compares each graduate with themselves when they change occupation.
 
+Appendix H re-estimates the main coefficients under eight alternative data choices (robustness checks). Appendix I asks whether exposure explains the wage premia of occupations (two-step model).
+
 ```{python}
 #| label: appendix-setup
 #| output: false
@@ -335,6 +337,19 @@ coef_check = 100 * lr_check.coef_[0]
 ```
 
 As a check of the method, a `LinearRegression` without intercept on the demeaned data gives a coefficient of `{python} f"{coef_check:+.2f}"`% for model 2, the same as `statsmodels` (`{python} f"{t_fe:+.2f}"`%, @tbl-within): `statsmodels` is used only for the clustered standard errors.
+
+## Appendix H: Robustness checks {#sec-app-robustness .unnumbered}
+
+We re-estimate the coefficient of exposure in the nested models (3) and (4) of @tbl-nested (without and with the ISCO major group) under eight alternative data choices. Each variant changes one choice and keeps everything else as in the main specification: the version of the ILO index, the level of detail of the occupation codes, the income measure, the weighting and the sample.
+
+```{python}
+#| label: tbl-robustness
+#| tbl-cap: "Robustness checks: coefficient of exposure in the nested models (3) controls + exposure and (4) controls + major group + exposure, tertiary-educated employees. Approximate % change in FTE income for 0.1 more exposure; standard errors clustered by occupation."
+rob_table.round(3)
+```
+
+Compared with the main specification, the coefficient of exposure without the major group (model 3) keeps the same sign in `{python} n_same_sign` of the `{python} n_variants` variants and is significant at the 5% level in `{python} n_sig_3` of them (@tbl-robustness). Once the major group is controlled for (model 4), it is significant in `{python} n_sig_4` of the `{python} n_variants` variants. `{python} "The conclusion that exposure adds little beyond the type of occupation therefore does not depend on our data choices." if n_sig_4 <= 1 else "In several variants, exposure remains significant once the major group is controlled for, so the conclusion depends partly on the data choices; we discuss this in the limitations."`
+
 ## Appendix I: Occupation wage premia {#sec-app-premia .unnumbered}
 
 The models of the main text put exposure next to individual characteristics. A different way to ask the question is in two steps. First, we estimate how much each occupation pays, for comparable workers: a wage equation with one dummy per 4-digit occupation (occupation fixed effects $\mu_o$), with the same controls as before:
