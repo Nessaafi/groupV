@@ -65,7 +65,7 @@ X_train_base, X_test_base = X_train.drop(columns=exposure), X_test.drop(columns=
 ## Assumptions
 
 - **OLS** assumes a linear relation between the features and log income, errors with constant variance, and independent observations. The log transformation reduces the skewness of income and makes the relation closer to linear. Observations are not independent, because the same person appears in several waves; moreover, exposure only varies between occupations, so thousands of observations share the same value. In the OLS wage equation we therefore cluster the standard errors by occupation. Age enters with a squared term because wages usually rise and then flatten with age.
-- **Checking the assumptions.** We check these assumptions on the residuals of the wage equation (@fig-ols-diagnostics, @tbl-ols-tests). The residuals have heavier tails than a normal distribution and their variance is not constant, which is one more reason to use clustered standard errors.
+- **Checking the assumptions.** We check these assumptions on the residuals of the wage equation (@fig-ols-diagnostics, @tbl-ols-tests). The residuals have heavier tails than a normal distribution and their variance is not constant, which is one more reason to use clustered stfandard errors.
 - **Random forest** makes no assumption on the shape of the relation, but it can overfit; this is why we tune its depth and leaf size with cross-validation.
 - **Person fixed effects** assume that the unobserved differences between persons that matter for wages are constant over time; they do not remove events that happen together with a change of occupation (promotion, new employer). Standard errors are clustered by person.
 - **Exposure** is measured at the occupation level, so it cannot capture differences between workers in the same occupation.
@@ -634,6 +634,137 @@ nq_table.round(4)
 Without occupation groups, the five quintiles of exposure raise the adjusted R² by `{python} f"{gain_q_alone:.4f}"` (joint p = `{python} f"{p_q_alone:.3f}"`), compared with `{python} f"{gain_major:.4f}"` for the nine major groups (@tbl-nested-quintiles). Once the major group is controlled for, the quintiles add `{python} f"{gain_q_major:.4f}"` to the adjusted R², and they are `{python} "jointly significant" if p_q_major < 0.05 else "not jointly significant"` (p = `{python} f"{p_q_major:.3f}"`); with the 2-digit groups, the joint p-value is `{python} f"{p_q_isco2:.3f}"`. `{python} "Allowing for a non-linear shape therefore does not change the conclusion: exposure carries little information about wages beyond the occupation group." if p_q_major >= 0.05 else "Once a non-linear shape is allowed, exposure keeps some information beyond the major group, even if the gain in explained variance is small; the conclusion of the linear models must therefore be nuanced."`
 
 [Appendix I](#sec-app-premia) asks the same question at the level of occupations rather than individuals, with a two-step model of occupation wage premia.
+## Augmentation vs automation (sub-question 4)
+
+We now test sub-question 4 with the three profiles defined in the EDA (@fig-profiles, @tbl-profiles). We use two specifications of the wage equation, with the same controls and standard errors clustered by occupation. (a) A **continuous** version: exposure, dispersion of task scores and their interaction, both centred on their mean (so that each main effect is read at the average value of the other variable). A positive interaction means that the association between exposure and wages is stronger in occupations where exposure is concentrated on some tasks (augmentation), and weaker where all tasks are exposed (automation). (b) A **profile** version: income difference of the augmentation-like and automation-like profiles with the low-exposure profile, first without and then with the ISCO major group.
+
+```{python}
+#| label: tbl-sq4
+#| tbl-cap: "Sub-question 4: augmentation vs automation (tertiary-educated employees, dependent variable: log FTE income, same controls as the wage equation, standard errors clustered by occupation). Exposure and dispersion in units of 0.1, centred. Profile coefficients: % difference with the low-exposure profile."
+sq4_df = ols_df.copy()  # copy: ols_df is not modified
+sq4_df["expo_c"] = sq4_df["exposure_10"] - sq4_df["exposure_10"].mean()
+sq4_df["sd_c"] = sq4_df["exposure_sd_2025"] * 10 - (sq4_df["exposure_sd_2025"] * 10).mean()
+sq4_df["profile"] = pd.Categorical(sq4_df["profile"], categories=profile_order)  # low exposure = reference
+
+sq4_specs = {
+    "(a) Continuous": f"log_income ~ {controls} + expo_c * sd_c",
+    "(b) Profiles": f"log_income ~ {controls} + C(profile)",
+    "(c) Profiles + major group": f"log_income ~ {controls} + C(profile) + C(isco1)",
+}
+sq4_terms = {
+    "expo_c": "Exposure (centred)",
+    "sd_c": "Dispersion (centred)",
+    "expo_c:sd_c": "Exposure x dispersion",
+    "C(profile)[T.Augmentation-like]": "Augmentation-like vs low exposure",
+    "C(profile)[T.Automation-like]": "Automation-like vs low exposure",
+}
+sq4_rows, sq4_fits = [], {}
+for spec, f in sq4_specs.items():
+    fit = smf.ols(f, data=sq4_df).fit(cov_type="cluster", cov_kwds={"groups": sq4_df["isco_code"]})
+    sq4_fits[spec] = fit
+    for term, label in sq4_terms.items():
+        if term in fit.params:
+            b = fit.params[term]
+            sq4_rows.append({"Model": spec, "Term": label, "Coefficient": b,
+                             "Approx. % effect": (np.exp(b) - 1) * 100, "p-value": fit.pvalues[term]})
+sq4_table = pd.DataFrame(sq4_rows).set_index(["Model", "Term"])
+
+inter_b = sq4_table.loc[("(a) Continuous", "Exposure x dispersion"), "Coefficient"]
+inter_p = sq4_table.loc[("(a) Continuous", "Exposure x dispersion"), "p-value"]
+aug_b = sq4_table.loc[("(b) Profiles", "Augmentation-like vs low exposure"), "Approx. % effect"]
+aut_b = sq4_table.loc[("(b) Profiles", "Automation-like vs low exposure"), "Approx. % effect"]
+aug_c = sq4_table.loc[("(c) Profiles + major group", "Augmentation-like vs low exposure"), "Approx. % effect"]
+aut_c = sq4_table.loc[("(c) Profiles + major group", "Automation-like vs low exposure"), "Approx. % effect"]
+aug_p_c = sq4_table.loc[("(c) Profiles + major group", "Augmentation-like vs low exposure"), "p-value"]
+aut_p_c = sq4_table.loc[("(c) Profiles + major group", "Automation-like vs low exposure"), "p-value"]
+
+# augmentation = automation? (model b)
+fit_b = sq4_fits["(b) Profiles"]
+contrast = np.zeros(len(fit_b.params))
+contrast[fit_b.params.index.get_loc("C(profile)[T.Augmentation-like]")] = 1
+contrast[fit_b.params.index.get_loc("C(profile)[T.Automation-like]")] = -1
+p_aug_vs_aut = float(np.squeeze(fit_b.t_test(contrast).pvalue))
+
+# answer to sub-question 4, reused in the Discussion and the Conclusion
+if p_aug_vs_aut < 0.05:
+    sq4_answer = (f"graduates in {'augmentation' if aug_b > aut_b else 'automation'}-like occupations earn more than "
+                  f"those in {'automation' if aug_b > aut_b else 'augmentation'}-like occupations for comparable characteristics "
+                  f"({aug_b:+.1f}% vs {aut_b:+.1f}% compared with low-exposure occupations)")
+else:
+    sq4_answer = ("we find no clear wage difference between occupations more likely to be augmented and those "
+                  f"more likely to be automated, for comparable characteristics ({aug_b:+.1f}% vs {aut_b:+.1f}% "
+                  "compared with low-exposure occupations)")
+sq4_table.round(4)
+```
+
+In the continuous version, the interaction between exposure and dispersion is `{python} f"{inter_b:+.4f}"` (p = `{python} f"{inter_p:.3f}"`): the association between exposure and wages is `{python} ("stronger" if inter_b > 0 else "weaker")` in occupations where exposure is concentrated on some tasks, and this difference is `{python} significance(inter_p)` (@tbl-sq4). With the profiles and the same controls, graduates in augmentation-like occupations earn about `{python} f"{aug_b:+.1f}"`% compared with low-exposure occupations, and those in automation-like occupations about `{python} f"{aut_b:+.1f}"`%; the difference between the two profiles is `{python} significance(p_aug_vs_aut)` (p = `{python} f"{p_aug_vs_aut:.3f}"`). Once the major group is controlled for, the two differences become `{python} f"{aug_c:+.1f}"`% (p = `{python} f"{aug_p_c:.3f}"`) and `{python} f"{aut_c:+.1f}"`% (p = `{python} f"{aut_p_c:.3f}"`).
+
+This answers sub-question 4: `{python} sq4_answer`. `{python} ('As for the average exposure score, most of this difference reflects the type of occupation: it shrinks from ' + f'{aut_b - aug_b:+.1f}' + ' to ' + f'{aut_c - aug_c:+.1f}' + ' points (automation-like minus augmentation-like) once the major group is controlled for.') if abs(aut_c - aug_c) < abs(aut_b - aug_b) / 2 else ('The difference between the two profiles remains once the major group is controlled for (' + f'{aut_c - aug_c:+.1f}' + ' points, automation-like minus augmentation-like), so it is not only a difference in the type of occupation.')` With only two waves after ChatGPT, the profiles describe the kind of occupation, not an effect of augmentation or automation that has already taken place.
+
+## For whom is exposure associated with wages? (heterogeneity)
+
+An average association close to zero can hide groups with opposite relations. We therefore estimate the wage equation separately for several groups of graduates, with the linear exposure term and the same controls (without the variable that defines the group), and plot the slope of exposure in each group. The p-value of the difference comes from a pooled model with an interaction between exposure and the group. Standard errors are clustered by occupation.
+
+```{python}
+#| label: fig-heterogeneity
+#| fig-cap: "Association between AI exposure and FTE income by group of tertiary-educated employees: approximate % difference in income for 0.1 more exposure, with 95% confidence intervals (OLS with controls, standard errors clustered by occupation). Dashed line: all graduates."
+het_df = ols_df.copy()
+het_df["Sex"] = np.where(het_df["female"] == 1, "Women", "Men")
+het_df["Type of degree"] = het_df["tertiary_type"].map({"university": "University (ISCED 5A, 6)",
+                                                        "higher_vocational": "Higher vocational (5B)"})
+het_df["Age group"] = np.where(het_df["young"] == 1, "25-34", "35-65")
+het_df["Working time"] = np.where(het_df["activity_rate"] >= 90, "Full time (90% or more)", "Part time")
+het_df["Period"] = np.where(het_df["post_chatgpt"] == 1, "2023-2024", "2016-2022")
+
+# control variables to drop when they define the group
+drop_terms = {"Sex": "female", "Type of degree": "C(isced)", "Age group": None,
+              "Working time": None, "Period": None}
+het_rows, het_p = [], {}
+for dim, term in drop_terms.items():
+    ctrl = " + ".join(t for t in controls.split(" + ") if t != term)
+    d_dim = het_df.dropna(subset=[dim])
+    for level, d in d_dim.groupby(dim):
+        fit = smf.ols(f"log_income ~ exposure_10 + {ctrl}", data=d).fit(
+            cov_type="cluster", cov_kwds={"groups": d["isco_code"]})
+        b, se = fit.params["exposure_10"], fit.bse["exposure_10"]
+        het_rows.append({"Dimension": dim, "Group": level, "Observations": len(d),
+                         "% effect": (np.exp(b) - 1) * 100,
+                         "low": (np.exp(b - 1.96 * se) - 1) * 100, "high": (np.exp(b + 1.96 * se) - 1) * 100})
+    # p-value of the difference: interaction exposure x group in one pooled model
+    pooled = smf.ols(f"log_income ~ exposure_10 * C(Q('{dim}')) + {ctrl}", data=d_dim).fit(
+        cov_type="cluster", cov_kwds={"groups": d_dim["isco_code"]})
+    het_p[dim] = joint_test(pooled, "exposure_10:")
+het_table = pd.DataFrame(het_rows)
+het_table["p-value of the difference"] = het_table["Dimension"].map(het_p)
+
+# all graduates, same specification (reference line)
+fit_all = smf.ols(f"log_income ~ exposure_10 + {controls}", data=het_df).fit(
+    cov_type="cluster", cov_kwds={"groups": het_df["isco_code"]})
+all_effect = (np.exp(fit_all.params["exposure_10"]) - 1) * 100
+
+plot_het = het_table.iloc[::-1].reset_index(drop=True)
+labels = plot_het["Dimension"] + ": " + plot_het["Group"]
+plt.figure(figsize=(8, 5))
+plt.errorbar(plot_het["% effect"], range(len(plot_het)),
+             xerr=[plot_het["% effect"] - plot_het["low"], plot_het["high"] - plot_het["% effect"]],
+             fmt="o", color="#0072B2", capsize=3)
+plt.axvline(0, color="black", linewidth=1)
+plt.axvline(all_effect, color="grey", linestyle="--", linewidth=1)
+plt.yticks(range(len(plot_het)), labels)
+plt.xlabel("% difference in FTE income for 0.1 more exposure")
+plt.tight_layout()
+plt.show()
+
+sig_dims = [d for d, p in het_p.items() if p < 0.05]
+```
+
+```{python}
+#| label: tbl-heterogeneity
+#| tbl-cap: "Association between AI exposure and FTE income by group (values of @fig-heterogeneity)"
+het_table.set_index(["Dimension", "Group"]).round(3)
+```
+
+For all graduates, 0.1 more exposure is associated with about `{python} f"{all_effect:+.1f}"`% income in this specification (@fig-heterogeneity). The slope differs significantly between groups (p < 0.05 for the interaction) for: `{python} ", ".join(sig_dims).lower() if sig_dims else "none of the dimensions"` (@tbl-heterogeneity). `{python} ("The weak average association therefore hides differences between groups of graduates." if sig_dims else "The weak average association is therefore not the result of opposite relations in different groups: it is weak in every group we can observe.")` The difference by age group corresponds to sub-question 3 and confirms the interaction of @tbl-ols; the difference by period compares the waves before and after the release of ChatGPT.
 
 ## Discussion
 
@@ -745,6 +876,53 @@ The literature expects generative AI to affect well-paid, highly educated occupa
 
 For future graduates, the practical implication is that a degree does not protect from exposure to generative AI: many graduate occupations are among the most exposed.
 Whether this exposure turns into lower or higher wages cannot be seen yet with two waves after ChatGPT; following the next SHP waves is needed before drawing conclusions for career choices or training policies.
+```{python}
+#| label: premia-compute
+#| output: false
+# occupation wage premia (Appendix I): computed here so that the summary table below can use them
+# step 1: wage equation with one dummy per occupation
+fe_fit = smf.ols(f"log_income ~ {controls} + C(isco_code)", data=ols_df).fit()
+premia = fe_fit.params.filter(like="C(isco_code)[T.")
+premia.index = premia.index.str.extract(r"\[T\.(.+)\]", expand=False)
+ref_code = sorted(ols_df["isco_code"].unique())[0]  # reference occupation (premium = 0)
+premia[ref_code] = 0.0
+
+# one row per occupation
+occ_prem = ols_df.groupby("isco_code").agg(
+    n=("idpers", "size"),
+    exposure_10=("exposure_10", "first"),
+    isco1_label=("isco1_label", "first"),
+)
+occ_prem["premium"] = premia
+occ_prem = occ_prem[occ_prem["n"] >= 30].dropna()
+# premia relative to the weighted mean occupation, in %
+occ_prem["premium"] -= np.average(occ_prem["premium"], weights=occ_prem["n"])
+occ_prem["premium_pct"] = (np.exp(occ_prem["premium"]) - 1) * 100
+
+# step 2: premia on exposure, on the major group, and on both
+step2_formulas = {
+    "(a) Exposure": "premium ~ exposure_10",
+    "(b) Exposure + exposure²": "premium ~ exposure_10 + I(exposure_10 ** 2)",
+    "(c) Major group": "premium ~ C(isco1_label)",
+    "(d) Major group + exposure": "premium ~ C(isco1_label) + exposure_10",
+}
+step2_rows, step2_fits = [], {}
+for name, f in step2_formulas.items():
+    fit = smf.wls(f, data=occ_prem, weights=occ_prem["n"]).fit(cov_type="HC1")
+    step2_fits[name] = fit
+    has_exp = "exposure_10" in fit.params
+    step2_rows.append({"Model": name, "R²": fit.rsquared,
+                       "Exposure coefficient (%)": 100 * fit.params["exposure_10"] if has_exp else np.nan,
+                       "p-value": fit.pvalues["exposure_10"] if has_exp else np.nan})
+step2_table = pd.DataFrame(step2_rows).set_index("Model")
+
+r2_prem_exp = step2_table.loc["(a) Exposure", "R²"]
+r2_prem_quad = step2_table.loc["(b) Exposure + exposure²", "R²"]
+r2_prem_major = step2_table.loc["(c) Major group", "R²"]
+r2_prem_both = step2_table.loc["(d) Major group + exposure", "R²"]
+p_prem_both = step2_table.loc["(d) Major group + exposure", "p-value"]
+n_occ_prem = len(occ_prem)
+```
 ### Do all methods agree?
 
 We asked the same question, whether occupational AI exposure carries information about wages of its own, with very different methods. @tbl-convergence lists these checks and summarises, for each one, what we would see if exposure mattered beyond the type of occupation, what we find, and whether the result confirms our main conclusion (*exposure has little explanatory power of its own, and what it has overlaps with the type of occupation*), qualifies it, or contradicts it. Each check has an explicit rule for each verdict, so that every check can contradict the conclusion.
