@@ -634,6 +634,7 @@ nq_table.round(4)
 Without occupation groups, the five quintiles of exposure raise the adjusted R² by `{python} f"{gain_q_alone:.4f}"` (joint p = `{python} f"{p_q_alone:.3f}"`), compared with `{python} f"{gain_major:.4f}"` for the nine major groups (@tbl-nested-quintiles). Once the major group is controlled for, the quintiles add `{python} f"{gain_q_major:.4f}"` to the adjusted R², and they are `{python} "jointly significant" if p_q_major < 0.05 else "not jointly significant"` (p = `{python} f"{p_q_major:.3f}"`); with the 2-digit groups, the joint p-value is `{python} f"{p_q_isco2:.3f}"`. `{python} "Allowing for a non-linear shape therefore does not change the conclusion: exposure carries little information about wages beyond the occupation group." if p_q_major >= 0.05 else "Once a non-linear shape is allowed, exposure keeps some information beyond the major group, even if the gain in explained variance is small; the conclusion of the linear models must therefore be nuanced."`
 
 [Appendix I](#sec-app-premia) asks the same question at the level of occupations rather than individuals, with a two-step model of occupation wage premia.
+
 ## Augmentation vs automation (sub-question 4)
 
 We now test sub-question 4 with the three profiles defined in the EDA (@fig-profiles, @tbl-profiles). We use two specifications of the wage equation, with the same controls and standard errors clustered by occupation. (a) A **continuous** version: exposure, dispersion of task scores and their interaction, both centred on their mean (so that each main effect is read at the average value of the other variable). A positive interaction means that the association between exposure and wages is stronger in occupations where exposure is concentrated on some tasks (augmentation), and weaker where all tasks are exposed (automation). (b) A **profile** version: income difference of the augmentation-like and automation-like profiles with the low-exposure profile, first without and then with the ISCO major group.
@@ -992,3 +993,85 @@ conv_table
 ```
 
 The rules are the following: for prediction, a gain counts as noise below one standard deviation across folds and contradicts our conclusion above two; for tests, p ≥ 0.05 confirms and p < 0.01 contradicts; for the 10 splits, a gain below 1 point confirms and a gain of 2 points or more contradicts. `{python} n_confirm` of the `{python} len(conv_table)` checks `{python} "confirms" if n_confirm == 1 else "confirm"` the main conclusion, `{python} n_qualify` `{python} "qualifies" if n_qualify == 1 else "qualify"` it and `{python} n_contra` `{python} "contradicts" if n_contra == 1 else "contradict"` it (@tbl-convergence). `{python} ("Checks that qualify it: " + qualify_list + ". ") if qualify_list else ""` `{python} ("The " + ("check that contradicts" if n_contra == 1 else "checks that contradict") + " it: " + contra_list + ". " + ("It shows" if n_contra == 1 else "They show") + " where exposure is not only a label for the occupation, which nuances our conclusion.") if contra_list else "No check contradicts it."` Because these methods rely on different assumptions (linear or not, individual or occupation level, across or within persons), their agreement is more convincing than any single model.
+```{python}
+#| label: robustness-compute
+#| output: false
+# robustness checks (Appendix H) and within-person change after ChatGPT (Appendix G):
+# computed here so that the summary table below can use them
+
+
+def prepare(d):
+    # same preparation as model_df / ols_df in the Methods section
+    d = d.copy()
+    d["age2"] = d["age"] ** 2
+    for col in ["isced", "pe31", "noga2m", "region", "isco1", "year"]:
+        d[col] = d[col].astype(str).replace("nan", "missing").fillna("missing")
+    d["exposure_10"] = d["exposure_mean_2025"] * 10
+    return d
+
+
+def nested_exposure(d, expo="exposure_10", target="log_income", weights=None):
+    # coefficient of exposure in the nested models (3) and (4), clustered by occupation
+    needed = [target, expo, "age", "female", "activity_rate", "isco_code"] + ([weights] if weights else [])
+    d = d.dropna(subset=needed)  # same rows for the model, the weights and the clusters
+    out = {"Observations": len(d)}
+    for label, extra in [("(3)", ""), ("(4)", " + C(isco1)")]:
+        f = f"{target} ~ {controls} + {expo}{extra}"
+        model = smf.wls(f, data=d, weights=d[weights]) if weights else smf.ols(f, data=d)
+        fit = model.fit(cov_type="cluster", cov_kwds={"groups": d["isco_code"]})
+        out[f"Model {label}: % effect"] = (np.exp(fit.params[expo]) - 1) * 100
+        out[f"Model {label}: p-value"] = fit.pvalues[expo]
+    return out
+
+
+# gross income, deflated and converted to full-time equivalent like the net income
+rob_base = ols_df.copy()
+rob_base["log_gross"] = np.log((rob_base["iempyg"] * 100 / rob_base["cpi2020"]) * 100
+                               / rob_base["activity_rate"]).where(rob_base["iempyg"] > 0)
+rob_base["exposure_2023_10"] = rob_base["exposure_mean_2023"] * 10
+
+# 3-digit ISCO codes of the standard release (exposure = mean of the 4-digit occupations)
+df3, _ = load_analysis_data(project_root, level=3)
+tert3 = prepare(df3[df3["tertiary"] == 1])
+
+robustness_variants = {
+    "Main specification": (rob_base, {}),
+    "ILO 2023 index instead of 2025": (rob_base, {"expo": "exposure_2023_10"}),
+    "3-digit ISCO codes (standard release)": (tert3, {}),
+    "Exact 4-digit codes only": (rob_base[rob_base["exposure_source"] == "isco4"], {}),
+    "Gross instead of net income": (rob_base, {"target": "log_gross"}),
+    "Weighted (wicss)": (rob_base[rob_base["wicss"] > 0], {"weights": "wicss"}),
+    "Universities only (ISCED 5A, 6)": (rob_base[rob_base["tertiary_type"] == "university"], {}),
+    "Without imputed incomes": (rob_base[rob_base["impempyn"] != 1], {}),
+    "Before ChatGPT only (2016-2022)": (rob_base[rob_base["post_chatgpt"] == 0], {}),
+}
+rob_rows = []
+for name, (d, kwargs) in robustness_variants.items():
+    rob_rows.append({"Variant": name, **nested_exposure(d, **kwargs)})
+rob_table = pd.DataFrame(rob_rows).set_index("Variant")
+
+main_sign = np.sign(rob_table.loc["Main specification", "Model (3): % effect"])
+n_variants = len(rob_table) - 1
+n_same_sign = int((np.sign(rob_table["Model (3): % effect"].iloc[1:]) == main_sign).sum())
+n_sig_4 = int((rob_table["Model (4): p-value"].iloc[1:] < 0.05).sum())
+n_sig_3 = int((rob_table["Model (3): p-value"].iloc[1:] < 0.05).sum())
+
+# within persons: does the wage of the same person evolve differently after ChatGPT
+# depending on the exposure of their occupation? (person fixed effects, Appendix G)
+post_rows = []
+for name, d in within_samples.items():
+    d = d.copy()
+    d["expo10_post"] = d["expo10"] * (d["year"].astype(int) >= 2023)
+    years = pd.get_dummies(d["year"], prefix="y", drop_first=True, dtype=int)
+    X_post = demean(pd.concat([d[["expo10", "expo10_post", "age2"]], years], axis=1), d["idpers"])
+    y_post = demean(d["log_income"], d["idpers"])
+    fit = sm.OLS(y_post, X_post).fit(cov_type="cluster", cov_kwds={"groups": d["idpers"]})
+    for term, label in [("expo10", "Exposure (before ChatGPT)"), ("expo10_post", "Exposure x 2023-2024")]:
+        b, se = fit.params[term], fit.bse[term]
+        post_rows.append({"Sample": name, "Term": label, "Coef. (%)": 100 * b,
+                          "95% CI low": 100 * (b - 1.96 * se), "95% CI high": 100 * (b + 1.96 * se),
+                          "p-value": fit.pvalues[term]})
+within_post = pd.DataFrame(post_rows).set_index(["Sample", "Term"])
+post_coef_t = within_post.loc[("Tertiary-educated", "Exposure x 2023-2024"), "Coef. (%)"]
+post_p_t = within_post.loc[("Tertiary-educated", "Exposure x 2023-2024"), "p-value"]
+```
