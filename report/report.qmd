@@ -335,3 +335,43 @@ coef_check = 100 * lr_check.coef_[0]
 ```
 
 As a check of the method, a `LinearRegression` without intercept on the demeaned data gives a coefficient of `{python} f"{coef_check:+.2f}"`% for model 2, the same as `statsmodels` (`{python} f"{t_fe:+.2f}"`%, @tbl-within): `statsmodels` is used only for the clustered standard errors.
+## Appendix I: Occupation wage premia {#sec-app-premia .unnumbered}
+
+The models of the main text put exposure next to individual characteristics. A different way to ask the question is in two steps. First, we estimate how much each occupation pays, for comparable workers: a wage equation with one dummy per 4-digit occupation (occupation fixed effects $\mu_o$), with the same controls as before:
+
+$$
+\log w_{it} = X_{it}'\beta + \mu_{o(i,t)} + \varepsilon_{it}.
+$$
+
+The estimated $\hat{\mu}_o$ is the **wage premium** of occupation $o$: how much more (or less) a graduate earns in this occupation than an otherwise similar graduate in the reference occupation. Second, we regress these premia on the exposure of the occupation, with one observation per occupation (at least 30 observations), weighted by the number of observations:
+
+$$
+\hat{\mu}_o = \alpha + \gamma \, \text{exposure}_o + u_o.
+$$
+
+The R² of this second step tells us which share of the wage differences *between occupations* is related to exposure. We compare it with the share explained by the ISCO major group.
+
+```{python}
+#| label: tbl-premia
+#| tbl-cap: "Second step: occupation wage premia regressed on occupation characteristics (one observation per 4-digit occupation with at least 30 observations, weighted by the number of observations, robust standard errors). Exposure in units of 0.1."
+step2_table.round(3)
+```
+
+```{python}
+#| label: fig-premia
+#| fig-cap: "Wage premium of each occupation (tertiary-educated employees, same controls as the wage equation, relative to the average occupation) vs its AI exposure. One point per 4-digit occupation with at least 30 observations; point size = number of observations; line: weighted quadratic fit (model b of the table above)."
+plt.figure(figsize=(9, 5))
+sns.scatterplot(data=occ_prem, x="exposure_10", y="premium_pct", hue="isco1_label", size="n",
+                sizes=(20, 300), alpha=0.7)
+grid_e = np.linspace(occ_prem["exposure_10"].min(), occ_prem["exposure_10"].max(), 100)
+pred_q = step2_fits["(b) Exposure + exposure²"].predict(pd.DataFrame({"exposure_10": grid_e}))
+plt.plot(grid_e, (np.exp(pred_q) - 1) * 100, color="black", linewidth=2)
+plt.axhline(0, color="grey", linewidth=1)
+plt.xlabel("AI exposure of the occupation (ILO 2025, x 10)")
+plt.ylabel("Wage premium vs average occupation (%)")
+plt.legend(bbox_to_anchor=(1.02, 1), loc="upper left", fontsize=8)
+plt.tight_layout()
+plt.show()
+```
+
+Across the `{python} n_occ_prem` occupations, exposure explains `{python} f"{100 * r2_prem_exp:.0f}"`% of the differences in wage premia (`{python} f"{100 * r2_prem_quad:.0f}"`% with a quadratic term), while the major group explains `{python} f"{100 * r2_prem_major:.0f}"`% (@tbl-premia). Within major groups, exposure `{python} "is still significantly related to the premia" if p_prem_both < 0.05 else "is no longer significantly related to the premia"` (p = `{python} f"{p_prem_both:.3f}"`, model d), and the R² only rises from `{python} f"{r2_prem_major:.2f}"` to `{python} f"{r2_prem_both:.2f}"`. This two-step model uses a different source of information (the average pay of each occupation, net of the characteristics of its workers). `{python} "It leads to the same conclusion as the individual-level models: the occupations that pay more for comparable graduates are mainly distinguished by their skill level, and exposure adds little once this is known." if p_prem_both >= 0.05 else "Unlike the individual-level models, it finds that exposure is still related to the pay of occupations within major groups, which nuances our main conclusion."` @fig-premia also shows the shape of the relation at the occupation level, which can be compared with the inverted U of @fig-young.
