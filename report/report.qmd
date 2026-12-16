@@ -336,6 +336,17 @@ coef_check = 100 * lr_check.coef_[0]
 
 As a check of the method, a `LinearRegression` without intercept on the demeaned data gives a coefficient of `{python} f"{coef_check:+.2f}"`% for model 2, the same as `statsmodels` (`{python} f"{t_fe:+.2f}"`%, @tbl-within): `statsmodels` is used only for the clustered standard errors.
 
+### After ChatGPT, within persons {.unnumbered}
+
+The fixed-effects model can also ask whether the wage of the **same person** evolves differently after the release of ChatGPT depending on the exposure of their occupation. We add to model (2) the interaction between exposure and the 2023-2024 waves; the main effect of these waves is already absorbed by the year dummies. A negative interaction would mean that, after ChatGPT, graduates in more exposed occupations saw their wages grow less than comparable graduates in less exposed occupations.
+
+```{python}
+#| label: tbl-within-post
+#| tbl-cap: "Person fixed effects with an interaction between exposure and the waves after ChatGPT (2023-2024). Coefficient = approximate % change in income for a 0.1 increase in exposure. Standard errors clustered by person."
+within_post.round(3)
+```
+
+Among graduates, the interaction is `{python} f"{post_coef_t:+.2f}"`% (p = `{python} f"{post_p_t:.3f}"`, `{python} significance(post_p_t)`, @tbl-within-post). `{python} "We therefore find no evidence that wages evolved differently in more exposed occupations after ChatGPT, also when each graduate is compared with themselves." if post_p_t >= 0.05 else "Wages therefore evolved differently in more exposed occupations after ChatGPT, also when each graduate is compared with themselves; with two waves only, this result needs to be confirmed with the next SHP waves."` As in the cross-sectional wage equation (@tbl-ols), two waves after ChatGPT are a short period for wages to adjust.
 ## Appendix H: Robustness checks {#sec-app-robustness .unnumbered}
 
 We re-estimate the coefficient of exposure in the nested models (3) and (4) of @tbl-nested (without and with the ISCO major group) under eight alternative data choices. Each variant changes one choice and keeps everything else as in the main specification: the version of the ILO index, the level of detail of the occupation codes, the income measure, the weighting and the sample.
