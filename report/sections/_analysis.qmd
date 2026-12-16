@@ -767,6 +767,104 @@ het_table.set_index(["Dimension", "Group"]).round(3)
 
 For all graduates, 0.1 more exposure is associated with about `{python} f"{all_effect:+.1f}"`% income in this specification (@fig-heterogeneity). The slope differs significantly between groups (p < 0.05 for the interaction) for: `{python} ", ".join(sig_dims).lower() if sig_dims else "none of the dimensions"` (@tbl-heterogeneity). `{python} ("The weak average association therefore hides differences between groups of graduates." if sig_dims else "The weak average association is therefore not the result of opposite relations in different groups: it is weak in every group we can observe.")` The difference by age group corresponds to sub-question 3 and confirms the interaction of @tbl-ols; the difference by period compares the waves before and after the release of ChatGPT.
 
+## What do the prediction models actually use? (permutation importance)
+
+The test RMSE tells us how well a model predicts, not which variables it relies on. **Permutation importance** answers this second question on the test set: we randomly shuffle one variable between the test observations, which breaks its link with income while keeping its distribution, and measure how much the test RMSE increases. A variable the model does not use leaves the RMSE unchanged. Categorical variables are shuffled as a block (all their dummies together), so that each variable gets one importance. We use the OLS and the tuned random forest of @tbl-test-results (specification with exposure), the same test set, and 10 shuffles per variable.
+
+```{python}
+#| label: fig-importance
+#| fig-cap: "Permutation importance on the test set: increase in test RMSE (log points) when one variable is shuffled, mean of 10 shuffles, OLS and random forest (baseline + exposure). Longer bar = the model relies more on the variable."
+# the two models of the main comparison, fitted on the training set (with exposure)
+imp_models = {
+    "OLS": Pipeline([("stand", StandardScaler()), ("model", LinearRegression())]).fit(X_train, y_train),
+    "Random forest": RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1,
+                                           **forest_search.best_params_).fit(X_train, y_train),
+}
+
+# group the dummy columns by original variable
+var_names = {"age": "Age", "age2": "Age", "female": "Sex", "activity_rate": "Activity rate",
+             "exposure_mean_2025": "AI exposure (mean)", "exposure_sd_2025": "AI exposure (dispersion)",
+             "isced": "Education level", "pe31": "Field of study", "noga2m": "Sector",
+             "region": "Region", "isco1": "ISCO major group", "year": "Year"}
+
+
+def variable_of(col):
+    return var_names.get(col, var_names.get(col.split("_")[0], col))
+
+
+col_groups = pd.Series(X_test.columns, index=X_test.columns).map(variable_of)
+rng_imp = np.random.default_rng(42)
+imp_rows = []
+for model_name, model in imp_models.items():
+    base_rmse = root_mean_squared_error(y_test, model.predict(X_test))
+    for var, cols in col_groups.groupby(col_groups).groups.items():
+        increases = []
+        for _ in range(10):
+            X_perm = X_test.copy()
+            order = rng_imp.permutation(len(X_perm))
+            X_perm[list(cols)] = X_test[list(cols)].values[order]  # shuffle the whole block
+            increases.append(root_mean_squared_error(y_test, model.predict(X_perm)) - base_rmse)
+        imp_rows.append({"Model": model_name, "Variable": var, "RMSE increase": np.mean(increases)})
+imp_table = pd.DataFrame(imp_rows)
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
+order_vars = (imp_table[imp_table["Model"] == "Random forest"]
+              .sort_values("RMSE increase", ascending=False)["Variable"])
+for ax, (model_name, d) in zip(axes, imp_table.groupby("Model")):
+    d = d.set_index("Variable").loc[order_vars]
+    colors = ["#D55E00" if v.startswith("AI exposure") else "#0072B2" for v in d.index]
+    ax.barh(d.index, d["RMSE increase"], color=colors)
+    ax.set_title(model_name)
+    ax.set_xlabel("Increase in test RMSE when shuffled")
+axes[0].invert_yaxis()
+plt.tight_layout()
+plt.show()
+
+imp_rank = (imp_table.assign(rank=imp_table.groupby("Model")["RMSE increase"].rank(ascending=False))
+            .set_index(["Model", "Variable"]))
+rank_exp_rf = int(imp_rank.loc[("Random forest", "AI exposure (mean)"), "rank"])
+rank_exp_ols = int(imp_rank.loc[("OLS", "AI exposure (mean)"), "rank"])
+imp_exp_rf = imp_rank.loc[("Random forest", "AI exposure (mean)"), "RMSE increase"]
+imp_major_rf = imp_rank.loc[("Random forest", "ISCO major group"), "RMSE increase"]
+top_var_rf = imp_table[imp_table["Model"] == "Random forest"].sort_values("RMSE increase").iloc[-1]["Variable"]
+n_vars_imp = col_groups.nunique()
+```
+
+The most important variable for the random forest is `{python} top_var_rf.lower()` (@fig-importance). The mean exposure score ranks `{python} rank_exp_rf` out of `{python} n_vars_imp` variables for the random forest and `{python} rank_exp_ols` for OLS. Shuffling it raises the test RMSE of the forest by `{python} f"{imp_exp_rf:.4f}"`, against `{python} f"{imp_major_rf:.4f}"` for the ISCO major group. The forest uses exposure more than OLS does, which is consistent with the placebo test (@tbl-placebo): a forest can use any score that differs between occupations to recognise them.
+
+### Shape of the relation in the random forest (partial dependence)
+
+The **partial dependence** of the random forest shows how its prediction changes with exposure, averaging over the observed values of all the other variables. Unlike the quintile model (@tbl-quintiles), it does not impose any shape. If the forest finds the inverted U of the EDA once the other variables are known, the curve should rise and then fall.
+
+```{python}
+#| label: fig-pdp
+#| fig-cap: "Partial dependence of the random forest prediction on AI exposure (tertiary-educated employees, training set): predicted FTE income relative to the least exposed value, in %. Grey ticks: deciles of exposure."
+from sklearn.inspection import partial_dependence
+
+rf_imp = imp_models["Random forest"]
+pd_sample = X_train.sample(3000, random_state=42)  # a sample keeps the computation fast
+pd_res = partial_dependence(rf_imp, pd_sample, ["exposure_mean_2025"], grid_resolution=30,
+                            percentiles=(0.02, 0.98))
+pd_grid = pd_res["grid_values"][0]
+pd_curve = (np.exp(pd_res["average"][0] - pd_res["average"][0][0]) - 1) * 100
+
+plt.figure(figsize=(8, 4))
+plt.plot(pd_grid, pd_curve, color="#0072B2", linewidth=2)
+for q in X_train["exposure_mean_2025"].quantile(np.arange(0.1, 1, 0.1)):
+    plt.axvline(q, ymin=0, ymax=0.04, color="grey")
+plt.axhline(0, color="black", linewidth=1)
+plt.xlabel("AI exposure of the occupation (ILO 2025)")
+plt.ylabel("Predicted FTE income vs least exposed (%)")
+plt.tight_layout()
+plt.show()
+
+pd_peak_x = pd_grid[np.argmax(pd_curve)]
+pd_range = pd_curve.max() - pd_curve.min()
+pd_end = pd_curve[-1] - pd_curve.max()
+```
+
+Holding the other variables at their observed values, the prediction of the forest varies by `{python} f"{pd_range:.1f}"` percentage points over the range of exposure (@fig-pdp). It is highest at an exposure of about `{python} f"{pd_peak_x:.2f}"`, and the most exposed occupations are predicted `{python} f"{abs(pd_end):.1f}"` points below this peak. `{python} ("The forest therefore finds a rise followed by a fall, as in the EDA and in the quintile model, without being told to look for one." if (pd_end < -1 and pd_peak_x < pd_grid[-1]) else "The forest therefore does not find a clear fall for the most exposed occupations once the other variables are known.")` Compared with the differences between occupation groups and the effect of the activity rate, the effect of exposure remains small.
+
 ## Discussion
 
 ```{python}
