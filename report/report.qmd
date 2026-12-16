@@ -6,7 +6,7 @@ author:
  - Essaafi, Nagham
  - Frangioni, Luca
  - Roubakine, Timour
-date: November 16, 2026
+date: December 21, 2026
 title-block-banner: "#0095C8" # chosen for the university of lausanne
 toc-location: right
 bibliography: references.bib
@@ -39,7 +39,7 @@ format:
   pdf:
        # wrapping the code also in the pdf (otherwise, it overflows)
     toc: true
-    echo: true          # HIDE code completely in PDF
+        echo: true          # code shown in the PDF (folded code is not possible there)
     include-in-header:
       text: |
         \usepackage{fvextra}
@@ -55,14 +55,12 @@ format:
 
 jupyter: python3
 abstract: |
-    Since the release of ChatGPT, generative AI is expected to affect highly educated occupations more than earlier waves of automation. We study whether occupational exposure to generative AI is associated with the wages of tertiary-educated employees in Switzerland, and whether it improves wage prediction. We link the Swiss Household Panel (2016-2024) with the ILO (2025) exposure index through 4-digit ISCO-08 codes. Graduates work in more exposed occupations than other employees, and better-paid occupations tend to be more exposed, but only up to a point: the most exposed occupations include clerical jobs, which are only moderately paid. However, adding exposure to a wage model improves prediction on unseen individuals only slightly, and only for the random forest, and a placebo test and nested regressions suggest that what exposure adds mostly comes from identifying the type of occupation, even with 2-digit occupation groups. The association is weaker for young graduates, for whom it is close to zero. Following the same graduates over time, the association is smaller and less precise when each graduate is compared with themselves after a change of occupation, which suggests that part of the link across occupations reflects which workers sort into them. With only two waves after ChatGPT, these results describe associations rather than effects of AI.
+    Since the release of ChatGPT, generative AI is expected to affect highly educated occupations more than earlier waves of automation. We study whether occupational exposure to generative AI is associated with the wages of tertiary-educated employees in Switzerland, and whether it improves wage prediction. We link the Swiss Household Panel (2016-2024) with the ILO (2025) exposure index through 4-digit ISCO-08 codes. Graduates work in more exposed occupations than other employees, and better-paid occupations tend to be more exposed, but only up to a point: the most exposed occupations include clerical jobs, which are only moderately paid. However, adding exposure to a wage model improves prediction on unseen individuals only slightly, and only for the random forest, and a placebo test and nested regressions suggest that what exposure adds mostly comes from identifying the type of occupation, even with 2-digit occupation groups. The association is weaker for young graduates, for whom it is close to zero. Following the same graduates over time, the association is smaller and less precise when each graduate is compared with themselves after a change of occupation, which suggests that part of the link across occupations reflects which workers sort into them. Permutation importance, subgroup slopes and eight robustness checks mostly lead to the same conclusion. [Sub-question 4: one sentence on augmentation vs automation, to write from the real result of @tbl-sq4.] With only two waves after ChatGPT, these results describe associations rather than effects of AI.
 
 execute: 
   warning: false
   # Note: echo setting is controlled per-format above (HTML, PDF, DOCX)
 ---
-
-<!-- These are your sections, sections/_quarto_guide.qmd should be deleted -->
 
 {{< include sections/_setup.qmd >}}
 {{< include sections/_introduction.qmd >}}
