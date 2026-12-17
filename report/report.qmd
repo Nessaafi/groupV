@@ -36,7 +36,7 @@ format:
         </style>
   ##############################################################################
   # Use the code below if you want to render pdf, otherwise just comment it out#
-   pdf:
+  pdf:
        # wrapping the code also in the pdf (otherwise, it overflows)
     toc: true
     echo: true          # code shown in the PDF (folded code is not possible there)
