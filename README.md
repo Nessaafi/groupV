@@ -1,6 +1,7 @@
 # Paid to Be Replaced? Generative AI Exposure and Wages of Tertiary Graduates in Switzerland
 
 **Group V** · Data Science Methods for Management, University of Lausanne, 2026-2027
+
 **Authors:** Jetemira Cetaj, Nagham Essaafi, Luca Frangioni, Timour Roubakine
 
 The report structure is based on the course template by [Ilia Azizi](https://github.com/Unco3892/datascience-template).
