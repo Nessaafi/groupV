@@ -732,7 +732,8 @@ for dim, term in drop_terms.items():
                          "% effect": (np.exp(b) - 1) * 100,
                          "low": (np.exp(b - 1.96 * se) - 1) * 100, "high": (np.exp(b + 1.96 * se) - 1) * 100})
     # p-value of the difference: interaction exposure x group in one pooled model
-    pooled = smf.ols(f"log_income ~ exposure_10 * C(Q('{dim}')) + {ctrl}", data=d_dim).fit(
+        d_dim = d_dim.assign(group=pd.factorize(d_dim[dim], sort=True)[0])  # group number 0, 1, ...
+    pooled = smf.ols(f"log_income ~ exposure_10 * C(group) + {ctrl}", data=d_dim).fit(
         cov_type="cluster", cov_kwds={"groups": d_dim["isco_code"]})
     het_p[dim] = joint_test(pooled, "exposure_10:")
 het_table = pd.DataFrame(het_rows)
