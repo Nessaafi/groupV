@@ -347,6 +347,7 @@ within_post.round(3)
 ```
 
 Among graduates, the interaction is `{python} f"{post_coef_t:+.2f}"`% (p = `{python} f"{post_p_t:.3f}"`, `{python} significance(post_p_t)`, @tbl-within-post). `{python} "We therefore find no evidence that wages evolved differently in more exposed occupations after ChatGPT, also when each graduate is compared with themselves." if post_p_t >= 0.05 else "Wages therefore evolved differently in more exposed occupations after ChatGPT, also when each graduate is compared with themselves; with two waves only, this result needs to be confirmed with the next SHP waves."` As in the cross-sectional wage equation (@tbl-ols), two waves after ChatGPT are a short period for wages to adjust.
+
 ## Appendix H: Robustness checks {#sec-app-robustness .unnumbered}
 
 We re-estimate the coefficient of exposure in the nested models (3) and (4) of @tbl-nested (without and with the ISCO major group) under eight alternative data choices. Each variant changes one choice and keeps everything else as in the main specification: the version of the ILO index, the level of detail of the occupation codes, the income measure, the weighting and the sample.
