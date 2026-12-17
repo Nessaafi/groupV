@@ -1171,8 +1171,8 @@ conv_table = pd.DataFrame(conv, columns=["Method", "If exposure mattered on its 
 n_confirm = int((conv_table["Verdict"] == "Confirms").sum())
 n_qualify = int((conv_table["Verdict"] == "Qualifies").sum())
 n_contra = int((conv_table["Verdict"] == "Contradicts").sum())
-qualify_list = ", ".join(m.lower() for m in conv_table.index[conv_table["Verdict"] == "Qualifies"])
-contra_list = ", ".join(m.lower() for m in conv_table.index[conv_table["Verdict"] == "Contradicts"])
+qualify_list = "; ".join(m.lower() for m in conv_table.index[conv_table["Verdict"] == "Qualifies"])
+contra_list = "; ".join(m.lower() for m in conv_table.index[conv_table["Verdict"] == "Contradicts"])
 conv_table
 ```
 
