@@ -1,196 +1,43 @@
-# Data Science Project Template
+# Paid to Be Replaced? Generative AI Exposure and Wages of Tertiary Graduates in Switzerland
 
-**Group Name:** [Your Group Name]  
-**Authors:** Author 1, Author 2, Author 3
+**Group V** · Data Science Methods for Management, University of Lausanne, 2026-2027
+**Authors:** Jetemira Cetaj, Nagham Essaafi, Luca Frangioni, Timour Roubakine
 
-The project template was initially developed by [Ilia Azizi](https://iliaazizi.com/) with [main source here](https://github.com/Unco3892/datascience-template).
+The report structure is based on the course template by [Ilia Azizi](https://github.com/Unco3892/datascience-template).
 
-We use [Quarto](https://quarto.org/) for the template, which starts from a single `report.qmd` file and can give several outputs:
+## Question
 
-- 🌐 HTML report called `report.html`
-- 📑 PDF report called `report.pdf`
-- 📝 Microsoft Word report called `report.docx` (you can also directly edit this instead of the `report.qmd`)
+Among tertiary-educated workers in Switzerland, how is occupational exposure to generative AI associated with wages, and does it improve wage prediction beyond standard determinants? We link the Swiss Household Panel (SHP, 2016-2024) with the ILO (2025) generative-AI exposure index through 4-digit ISCO-08 codes.
 
+## Repository structure
 
-![How Quarto Works](report/images/qmd-how-it-works.png)
+| Folder / file | Content |
+|---|---|
+| `report/report.qmd` | Main Quarto file (title, abstract, appendices); includes the sections below |
+| `report/sections/` | `_setup`, `_introduction`, `_data`, `_eda`, `_analysis`, `_conclusion` |
+| `report/references.bib` | Bibliography |
+| `src/01_shp_cleaning.py` | Cleans the SHP files and saves `data/processed/shp_population_income.parquet` |
+| `src/ilo_aggregate.py`, `src/ess_data.py`, `src/eha_data.py` | Build the public tables in `data/processed/` |
+| `src/analysis_data.py` | Loads the cleaned SHP data and adds the ILO exposure scores (used by the report) |
+| `data/raw/` | Public raw files (ILO, ESS, EHA) |
+| `data/processed/` | Processed public tables |
 
-⚠️<ins>**Please read the current file (`README.md`) very carefully!**</ins>⚠️
+## Data access
 
-## Quick Start
+The SHP microdata cannot be shared (FORS user contract), so they are **not** in this repository. To reproduce the report, request access on [SWISSUbase](https://www.swissubase.ch) and place the following files in `data/raw/SHP/` (ignored by Git):
 
-### 1. Get the Project Template
+- `shplong_p_user.dta`, `shplong_h_user.dta`, `imputed_income_pers_long_shp.dta` (SHP Stata release);
+- `SHP_EXT_ISCO4_OCCUPA_USER.dta` (4-digit ISCO codes, additional contract).
 
-There are two ways to get started:
+## Reproduce the report
 
-**Option A: Use GitHub (recommended for collaboration)**
-
-If you have a GitHub account and Git installed:
-
-1. Click **Use this template → Create a new repository**.
-2. Give your repository a name and click **Create repository**.
-3. Clone your new repository to your computer:
-   ```bash
-   git clone <your-repo-url>
-   ```
-4. Open the downloaded project folder.
-
-We recommend installing [GitHub Desktop](https://desktop.github.com/) to clone your repository and manage changes without using the terminal.
-
-**Option B: Download as ZIP**
-
-If you don't want to use GitHub:
-
-1. Click the green **Code** button on this repository.
-2. Select **Download ZIP**.
-3. Extract the ZIP file to a folder on your computer.
-4. Open the extracted folder.
-
-
-### 2. Install Required Software
-
-Make sure the following software is installed:
-
-1. **Anaconda** (if not already installed)
-   - Download from [anaconda.com](https://www.anaconda.com/download)
-   - Follow installation instructions for your OS
-   - Using *venv* instead of Conda is also possible
-
-2. **Install Quarto**
-   - Download from [quarto.org](https://quarto.org/docs/get-started/)
-   - Verify: `quarto --version`
-   - **Troubleshooting:** Run `quarto check` to diagnose installation issues
-
-3. **Set up the Python environment**
-
-   Open a new terminal in VS Code (**Terminal → New Terminal**).
-
-   Make sure you're in the project root folder (where `requirements.txt` is located), then run:
-
-   ```bash
-   # Create a conda environment
-   conda create -n dsmfm_project
-
-   # Activate the environment
-   conda activate dsmfm_project
-
-   # Install required packages
-   python -m pip install -r requirements.txt
-   ```
-
-4. **Install TinyTeX** (only required for PDF output)
-   ```bash
-   quarto install tinytex
-   ```
-
-5. **Render your report**
-
-   ```bash
-   quarto render report/report.qmd
-   ```
-
-#### Alternative: Render with Anaconda Navigator
-
-1. **Open Anaconda Navigator**
-   - Launch Anaconda Navigator from your applications.
-
-2. **Create the Python environment**
-   - Go to the **Environments** tab.
-   - Click **Create**, name the environment `dsmfm_project`, and select your Python version. Alternatively, open a terminal in the base environment and run the following command:
-   ```bash
-   conda create -n dsmfm_project python
-   ```
-
-3. **Install the dependencies**
-   - Select your new `dsmfm_project` environment.
-   - Open a terminal for this environment.
-   - Navigate to your downloaded project folder:
-
-   ```bash
-   cd <path-to-your-project-folder>
-   ```
-
-   - Install the required packages:
-
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
-
-4. **Install TinyTeX** (required for PDF output)
-
-   ```bash
-   quarto install tinytex
-   ```
-
-5. **Render your report**
-
-   From your project root folder, run:
-
-   ```bash
-   quarto render report/report.qmd
-   ```
-
-   This generates the report in the formats specified in `report.qmd` (HTML, PDF, and/or DOCX).
-
-## Project Structure
-
-```
-.
-├── data/
-│   ├── raw/           # Original data (original data here, then do not modify!)
-│   └── processed/     # Cleaned data
-├── report/
-│   ├── sections/      # Report sections (.qmd files)
-│   ├── report.qmd     # Main report file
-│   └── references.bib # Bibliography
-├── src/               # Python modules
-└── requirements.txt   # Package dependencies
-```
-
-**Key rules:**
-- Never modify files in `data/raw/` (ensures reproducibility)
-- Use clear comments and docstrings in `src/`
-- Each section in `report/sections/` is a separate `.qmd` file
-
-## Working with Conda Environments
-
-Conda manages Python environments to avoid package conflicts.
-
-**Basic commands:**
 ```bash
-# Activate your project environment
-conda activate dsmfm_project
-
-# Install additional packages
-pip install package_name
-
-# Deactivate when done
-conda deactivate
-
-# List all environments
-conda env list
+python -m pip install -r requirements.txt
+python src/ilo_aggregate.py        # ILO tables (already in data/processed/)
+python src/ess_data.py             # ESS tables (already in data/processed/)
+python src/eha_data.py             # EHA tables (already in data/processed/)
+python src/01_shp_cleaning.py      # cleaned SHP file (needs the SHP files above)
+quarto render report/report.qmd    # report.html (code folded by default)
 ```
 
-## Best Practices
-
-- Set random seeds for reproducibility: `np.random.seed(42)`
-- Use version control (Git) and commit regularly
-- Write clear commit messages explaining what changed
-- Update `.gitignore` to exclude `.venv/`, `__pycache__/` or `.DS_Store`
-- Document your code thoroughly
-- Never commit passwords, API keys, or other credentials. Avoid committing large datasets unless explicitly required.
-
-## Reproducibility Checklist
-
-Your project is reproducible if anyone can:
-
-1. Clone the repository
-2. Create conda environment: `conda create -n dsmfm_project python`
-3. Activate environment: `conda activate dsmfm_project`
-4. Install dependencies: `pip install -r requirements.txt`
-5. Render report: `quarto render report/report.qmd`
-
-All results should match exactly.
-
-## Need Help?
-
-- Ask during execise sessions.
+All scripts are run from the root of the repository. Rendering takes a few minutes (10 person-level splits for several models).
