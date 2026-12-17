@@ -690,7 +690,7 @@ p_aug_vs_aut = float(np.squeeze(fit_b.t_test(contrast).pvalue))
 if p_aug_vs_aut < 0.05:
     sq4_answer = (f"graduates in {'augmentation' if aug_b > aut_b else 'automation'}-like occupations earn more than "
                   f"those in {'automation' if aug_b > aut_b else 'augmentation'}-like occupations for comparable characteristics "
-                  f"({aug_b:+.1f}% vs {aut_b:+.1f}% compared with low-exposure occupations)")
+                  f"(augmentation-like {aug_b:+.1f}%, automation-like {aut_b:+.1f}%, compared with low-exposure occupations)")
 else:
     sq4_answer = ("we find no clear wage difference between occupations more likely to be augmented and those "
                   f"more likely to be automated, for comparable characteristics ({aug_b:+.1f}% vs {aut_b:+.1f}% "
