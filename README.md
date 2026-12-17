@@ -20,6 +20,7 @@ Among tertiary-educated workers in Switzerland, how is occupational exposure to 
 | `src/01_shp_cleaning.py` | Cleans the SHP files and saves `data/processed/shp_population_income.parquet` |
 | `src/ilo_aggregate.py`, `src/ess_data.py`, `src/eha_data.py` | Build the public tables in `data/processed/` |
 | `src/analysis_data.py` | Loads the cleaned SHP data and adds the ILO exposure scores (used by the report) |
+| `src/02_isco4_merge.ipynb` | Step-by-step notebook showing how the 4-digit ISCO add-on is merged with the ILO index (documentation only; the report uses `src/analysis_data.py`) |
 | `data/raw/` | Public raw files (ILO, ESS, EHA) |
 | `data/processed/` | Processed public tables |
 
