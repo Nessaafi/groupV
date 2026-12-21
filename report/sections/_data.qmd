@@ -83,6 +83,8 @@ For the vague codes, we aggregate the ILO index to the level of the known group.
 #| tbl-cap: "Result of the merge between the SHP and the ILO index"
 import pandas as pd
 
+pd.set_option("display.max_colwidth", None)  # show full text in tables
+
 pd.DataFrame({
     "": ["Observations before merge", "Dropped (sex = 3)", "Not matched to the ILO index",
          "Share matched", "Occupation codes matched", "Final sample (all employees)", "Of which tertiary-educated",
