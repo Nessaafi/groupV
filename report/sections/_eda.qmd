@@ -1,6 +1,6 @@
 # EDA
 
-Means computed on SHP data use the cross-sectional weights `wicss`, so that they represent the population of employees in Switzerland. Medians are simple (unweighted) medians. Only aggregated results are shown, as required by the SHP user contract.
+Means computed on SHP data use the cross-sectional weights `wicss`, so that they represent the population of employees in Switzerland. Medians are simple (unweighted) medians. No individual records or identifying information are shown, as required by the SHP user contract.
 
 ```{python}
 #| label: eda-setup
