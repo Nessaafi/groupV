@@ -13,7 +13,9 @@ We combine four data sources:
 3. **Swiss Earnings Structure Survey (ESS/LSE)**, Federal Statistical Office, table T17 "Gross monthly wage by groups of occupations, age and gender, private and public sectors combined", 2012-2024 (every two years). It gives the median standardized gross monthly wage for 38 ISCO 2-digit occupation groups by age group. We use it to describe the link between wages and exposure with official data and to check that SHP wages are realistic. It is public and stored in `data/raw/`.
 4. **Survey of higher education graduates (EHA)**, Federal Statistical Office, standardized gross annual income one year after graduation by type of school, degree and field of study (graduation years 2002-2024). It is used in [Appendix F](#sec-app-eha) to describe the starting salaries of graduates and to check the incomes of young graduates in the SHP.
 
-The ILO index can be downloaded from the ILO website (https://www.ilo.org), and the ESS and EHA tables from the website of the Federal Statistical Office (https://www.bfs.admin.ch). All files were accessed in October 2026. All sources cover Switzerland, except the ILO index, which is global.
+The ILO index can be downloaded from the ILO website (https://www.ilo.org), and the ESS and EHA tables from the website of the Federal Statistical Office (https://www.bfs.admin.ch). All files were accessed in October 2026. All sources cover Switzerland, except the ILO index, which is global. 
+
+This study has been realised using the data collected by the Swiss Household Panel (SHP), which is based at the Swiss Centre of Expertise in the Social Sciences FORS. The SHP is financed by the Swiss National Science Foundation.
 
 ## Description
 
