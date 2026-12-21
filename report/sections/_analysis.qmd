@@ -187,6 +187,8 @@ cv_results.round(4)
 
 On the test set, the best model is the `{python} best_test["Model"]` (`{python} best_test["Specification"]`), with an RMSE of `{python} f"{best_test['RMSE']:.3f}"` and an R² of `{python} f"{best_test['R²']:.3f}"` (@tbl-test-results). Adding the two exposure variables changes the test RMSE by `{python} f"{delta_ols:+.4f}"` for OLS and by `{python} f"{delta_rf:+.4f}"` for the random forest (a negative value means a better prediction). The RMSE varies by about `{python} f"{cv_std:.4f}"` across cross-validation folds (@tbl-cv-results). We base our answer on the best model: for the `{python} best_test["Model"]`, `{python} exposure_verdict`.
 
+In the 5-fold cross-validation on the training set, however, the best model is the `{python} cv_results.loc[cv_results["Mean RMSE"].idxmin(), "Model"]` (@tbl-cv-results). `{python} "The gap between the two models is smaller than the variation across folds, so we do not choose a model on the test set alone: OLS and the random forest perform about equally well, and the gain from exposure depends on the model." if abs(cv_results.groupby("Model")["Mean RMSE"].min().diff().iloc[-1]) < cv_std else "The gap between the two models is larger than the variation across folds."`
+
 This result should be read with one point in mind: the baseline already contains the ISCO major group, so exposure can only add information *within* major groups. Even with 4-digit codes, all workers in the same occupation share the same exposure score, which limits what it can add.
 
 ## Is exposure more than a label for the occupation? (placebo test)
