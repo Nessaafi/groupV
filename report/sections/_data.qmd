@@ -19,7 +19,8 @@ This study has been realised using the data collected by the Swiss Household Pan
 
 ## Description
 
-The analysis dataset is a **person-year panel**: one row is one employee observed in one SHP wave. After cleaning, it contains **40,796 observations of 10,076 persons** aged 25 to 65, between 2016 and 2024. The main variables are:
+The analysis dataset is a **person-year panel**: one row is one employee observed in one SHP wave. After cleaning, it contains **40,796 observations of 10,076 persons** aged 25 to 65, between 2016 and 2024. After the merge with the ILO index (@tbl-merge), 40,715 observations remain: one person with sex = 3 and 80 observations without an exposure score are dropped. 
+The main variables are:
 
 | Type | Variables |
 |---|---|
